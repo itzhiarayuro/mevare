@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+#
+# Mevare CLI - Use Mevare from ANY terminal in the world
+#
+# Installation (one instruction - works on almost any Linux/macOS):
+#   curl -fsSL https://raw.githubusercontent.com/itzhiarayuro/mevare/main/cli/mevare -o /usr/local/bin/mevare && chmod +x /usr/local/bin/mevare
+#
+# Or for quick test without installing:
+#   curl -fsSL ... | bash -s -- list
+#
+# Usage examples:
+#   mevare list
+#   mevare watch
+#   mevare update taller-robledo-01 --status busy --notes "Atendiendo dos motos"
+#   mevare --help
+#
+# By default it uses DEMO mode (embedded data + local simulation).
+# When you have Docker running locally:
+#   MEVARE_API=http://localhost:3000 mevare watch
+#
+# This way you can test everything without cloning the repo or knowing Docker.
+
+set -euo pipefail
+
+API_URL="${MEVARE_API:-demo}"
+VERSION="1.0.0"
+
+# Embedded demo data (so it works 100% offline / from any terminal)
+DEMO_WORKSHOPS='[
+  {"id":"taller-robledo-01","nombre":"Motorbike Robledo","direccion":"Carrera 80 # 65-23, Robledo, Medellín","current_status":"open","notes":"Disponible para asistencia inmediata","rating":4.4},
+  {"id":"taller-robledo-02","nombre":"Taller Motos La 80","direccion":"Calle 80 # 85A-96, Robledo Diamante, Medellín","current_status":"busy","notes":"Atendiendo dos motos. Tiempo estimado 20-30 min","rating":4.1},
+  {"id":"taller-robledo-03","nombre":"Speed Moto Robledo","direccion":"Carrera 78 # 48-12, Robledo, Medellín","current_status":"open","notes":null,"rating":4.7},
+  {"id":"taller-robledo-04","nombre":"Mecánica Rápida 24H Robledo","direccion":"Calle 65 # 80-45, Robledo, Medellín","current_status":"emergency_only","notes":"Solo emergencias por alta demanda esta noche","rating":4.0},
+  {"id":"taller-robledo-05","nombre":"Robledo Motos Service","direccion":"Carrera 75 # 52-30, Robledo, Medellín","current_status":"open","notes":"Excelente servicio a domicilio","rating":4.5}
+]'
+
+print_help() {
+  cat << EOF
+Mevare CLI v${VERSION} - Talleres de motos en Medellín en tiempo real
+
+Usage:
+  mevare list                 List all workshops (with current live status)
+  mevare watch                Live updating view (real-time simulation)
+  mevare update <id>          Force an update (triggers realtime for all clients)
+  mevare status               Show connection info
+  mevare --help
+
+Environment:
+  MEVARE_API=http://localhost:3000     Use your local Docker backend (recommended)
+  MEVARE_API=https://your-vps:3000     Use a remote deployed instance
+
+When no MEVARE_API is set, it runs in fully offline DEMO mode.
+
+Examples:
+  MEVARE_API=http://localhost:3000 mevare watch
+  mevare update taller-robledo-01 --status busy --notes "Llegamos en 10 min"
+EOF
+}
+
+fetch_workshops() {
+  if [[ "$API_URL" == "demo" ]]; then
+    echo "$DEMO_WORKSHOPS"
+  else
+    curl -sS "${API_URL}/api/workshops" | jq -r '.workshops' 2>/dev/null || echo "$DEMO_WORKSHOPS"
+  fi
+}
+
+cmd_list() {
+  echo "=== Talleres de Motos - Robledo, Medellín (Live) ==="
+  echo ""
+
+  if command -v jq >/dev/null 2>&1; then
+    fetch_workshops | jq -r '
+      .[] | 
+      "\(.nombre) [\(.current_status)]" + 
+      "\n  Dirección: \(.direccion)" + 
+      "\n  Estado: \(.current_status)  |  Rating: \(.rating // "N/A")" + 
+      (if .notes then "\n  Nota: \(.notes)" else "" end) + 
+      "\n"
+    '
+  else
+    # Fallback without jq (very common)
+    echo "Instala 'jq' para mejor formato (sudo apt install jq)"
+    fetch_workshops | head -c 2000
+    echo "..."
+  fi
+}
+
+cmd_watch() {
+  echo "Mevare Live Watch - Presiona Ctrl+C para salir"
+  echo "Conectado a: $API_URL"
+  echo ""
+
+  local last_hash=""
+
+  while true; do
+    local data
+    data=$(fetch_workshops 2>/dev/null || echo "$DEMO_WORKSHOPS")
+
+    # Simple change detection
+    local current_hash
+    current_hash=$(echo "$data" | md5sum 2>/dev/null | cut -d' ' -f1 || echo "$data" | cksum | cut -d' ' -f1)
+
+    if [[ "$current_hash" != "$last_hash" ]]; then
+      clear
+      echo "=== MEVARE - TALLERES EN TIEMPO REAL ==="
+      echo "Última actualización: $(date '+%H:%M:%S')"
+      echo ""
+
+      if command -v jq >/dev/null 2>&1; then
+        echo "$data" | jq -r '
+          .[] | 
+          "• \(.nombre)  [\(.current_status | ascii_upcase)]" + 
+          "\n    \(.direccion)" + 
+          (if .notes then "\n    📝 \(.notes)" else "" end) + 
+          "\n"
+        '
+      else
+        echo "$data" | python3 -c '
+import sys, json
+try:
+    data = json.load(sys.stdin)
+    for w in data:
+        status = w.get("current_status", "unknown").upper()
+        note = w.get("notes") or ""
+        print(f"• {w.get(\"nombre\", \"?\")} [{status}]")
+        print(f"  {w.get(\"direccion\", \"?\")}")
+        if note: print(f"  📝 {note}")
+        print()
+except:
+    print("Error parsing data")
+' 2>/dev/null || echo "$data"
+      fi
+
+      last_hash="$current_hash"
+    fi
+
+    sleep 3
+  done
+}
+
+cmd_update() {
+  local id="${1:-}"
+  shift || true
+
+  if [[ -z "$id" ]]; then
+    echo "Uso: mevare update <taller-id> --status <open|busy|emergency_only> --notes \"texto\""
+    echo "Ejemplo: mevare update taller-robledo-01 --status busy --notes \"Llegamos en 15 min\""
+    exit 1
+  fi
+
+  local status=""
+  local notes=""
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --status) status="$2"; shift 2 ;;
+      --notes)  notes="$2"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+
+  if [[ "$API_URL" == "demo" ]]; then
+    echo "Estás en modo DEMO. No se puede actualizar."
+    echo "Levanta Docker (docker compose up -d) y usa: MEVARE_API=http://localhost:3000 mevare update ..."
+    exit 1
+  fi
+
+  local payload="{"
+  [[ -n "$status" ]] && payload+="\"current_status\":\"$status\","
+  [[ -n "$notes" ]] && payload+="\"notes\":\"$notes\","
+  payload="${payload%,}}"
+
+  echo "Enviando actualización a $API_URL ..."
+  curl -sS -X POST \
+    -H "Content-Type: application/json" \
+    -d "$payload" \
+    "${API_URL}/api/workshops/${id}/update" | jq . 2>/dev/null || echo "Actualización enviada (revisa con 'mevare watch')"
+}
+
+cmd_status() {
+  echo "Mevare CLI Status"
+  echo "API endpoint: $API_URL"
+  if [[ "$API_URL" != "demo" ]]; then
+    curl -sS "${API_URL}/health" | jq . 2>/dev/null || curl -sS "${API_URL}/health"
+  else
+    echo "Modo: DEMO (datos locales + simulación)"
+  fi
+}
+
+# Main
+case "${1:-}" in
+  list)    cmd_list ;;
+  watch)   cmd_watch ;;
+  update)  shift; cmd_update "$@" ;;
+  status)  cmd_status ;;
+  --help|-h|help) print_help ;;
+  *)       print_help; exit 1 ;;
+esac

@@ -1,0 +1,216 @@
+{
+  "version": "1.0.0",
+  "project": "Mevare",
+  "description": "Esquema de datos para la PWA de asistencia vial para motocicletas. Soporta tanto Firebase (Firestore) en producción como Modo Demo con datos locales + localStorage.",
+  "lastUpdated": "2026-06-10",
+  "notes": [
+    "El Modo Demo se activa automáticamente cuando no se detectan credenciales de Firebase.",
+    "En Modo Demo se usa exclusivamente src/app/lib/talleres.json + localStorage para simular usuarios, solicitudes y estado.",
+    "Los identificadores en demo usan prefijo 'demo_' o UUIDs locales.",
+    "Las colecciones de Firestore usan reglas de seguridad por rol (motociclista vs taller)."
+  ],
+
+  "demoMode": {
+    "enabledByDefault": true,
+    "detection": "Ausencia de variables de entorno NEXT_PUBLIC_FIREBASE_*",
+    "storage": "localStorage",
+    "dataSources": {
+      "talleres": "src/app/lib/talleres.json",
+      "currentUser": "localStorage:mevare_user",
+      "solicitudes": "localStorage:mevare_solicitudes",
+      "diagnosticos": "localStorage:mevare_diagnosticos"
+    },
+    "limitations": [
+      "No hay persistencia real entre dispositivos",
+      "No hay notificaciones push reales",
+      "Mavi IA puede estar simulada o usar Genkit local (según configuración)"
+    ]
+  },
+
+  "firebase": {
+    "provider": "Firestore",
+    "auth": "Firebase Authentication",
+    "collections": {
+      "users": {
+        "description": "Perfiles de usuario con rol. Un usuario puede tener un solo rol activo.",
+        "documentId": "uid (Firebase Auth UID)",
+        "fields": {
+          "uid": "string (Auth UID)",
+          "email": "string",
+          "displayName": "string",
+          "phone": "string (opcional)",
+          "role": {
+            "type": "string",
+            "enum": ["motociclista", "taller"],
+            "description": "Determina la UI y permisos"
+          },
+          "createdAt": "timestamp",
+          "updatedAt": "timestamp",
+          "profile": {
+            "motociclista": {
+              "motoMarca": "string",
+              "motoModelo": "string",
+              "motoPlaca": "string (opcional)",
+              "motoColor": "string (opcional)"
+            },
+            "taller": {
+              "tallerId": "string (referencia a colección talleres)",
+              "nombreTaller": "string",
+              "isActive": "boolean"
+            }
+          }
+        }
+      },
+
+      "talleres": {
+        "description": "Talleres mecánicos participantes. Enfocado inicialmente en Robledo, Medellín.",
+        "documentId": "auto o slug legible",
+        "fields": {
+          "id": "string",
+          "nombre": "string",
+          "propietarioUid": "string (opcional, vincula con user rol=taller)",
+          "direccion": "string",
+          "barrio": {
+            "type": "string",
+            "example": "Robledo"
+          },
+          "ciudad": {
+            "type": "string",
+            "default": "Medellín"
+          },
+          "lat": "number (coordenada)",
+          "lng": "number (coordenada)",
+          "telefono": "string",
+          "whatsapp": "string (opcional)",
+          "horario": "string",
+          "especialidades": {
+            "type": "array<string>",
+            "examples": ["Honda", "Yamaha", "AKT", "Suzuki", "Hero", "Auteco"]
+          },
+          "servicios": {
+            "type": "array<string>",
+            "examples": [
+              "Diagnóstico en vía",
+              "Reparación en sitio",
+              "Asistencia con grúa",
+              "Cambio de llanta",
+              "Batería",
+              "Frenos",
+              "Motor",
+              "Eléctrica"
+            ]
+          },
+          "rating": "number (0-5)",
+          "numResenas": "number",
+          "activo": "boolean",
+          "createdAt": "timestamp",
+          "updatedAt": "timestamp"
+        }
+      },
+
+      "solicitudes": {
+        "description": "Solicitudes de asistencia vial creadas por motociclistas.",
+        "documentId": "auto-generated",
+        "fields": {
+          "id": "string",
+          "motociclistaUid": "string (referencia a users)",
+          "tallerId": "string (referencia a talleres) | null (hasta asignación)",
+          "estado": {
+            "type": "string",
+            "enum": ["pendiente", "asignada", "en_ruta", "en_progreso", "completada", "cancelada"],
+            "default": "pendiente"
+          },
+          "ubicacion": {
+            "lat": "number",
+            "lng": "number",
+            "direccionAprox": "string (opcional, texto del usuario o reverse geocode)"
+          },
+          "moto": {
+            "marca": "string",
+            "modelo": "string",
+            "placa": "string (opcional)",
+            "color": "string (opcional)"
+          },
+          "descripcionProblema": "string (texto libre del motociclista)",
+          "fotoUrl": "string (opcional, storage o base64 en demo)",
+          "nivelUrgencia": {
+            "type": "string",
+            "enum": ["baja", "media", "alta", "emergencia"]
+          },
+          "diagnosticoMaviId": "string (referencia a diagnosticos) | null",
+          "createdAt": "timestamp",
+          "updatedAt": "timestamp",
+          "asignadaAt": "timestamp (nullable)",
+          "completadaAt": "timestamp (nullable)",
+          "canceladaAt": "timestamp (nullable)"
+        },
+        "indexesRecommended": [
+          "motociclistaUid + createdAt",
+          "tallerId + estado",
+          "estado + createdAt"
+        ]
+      },
+
+      "diagnosticos": {
+        "description": "Resultados de diagnósticos generados por Mavi (Genkit). Pueden estar asociados a una solicitud.",
+        "documentId": "auto-generated",
+        "fields": {
+          "id": "string",
+          "solicitudId": "string (opcional)",
+          "motociclistaUid": "string",
+          "input": {
+            "descripcion": "string",
+            "marca": "string",
+            "modelo": "string",
+            "sintomas": "array<string> (opcional)"
+          },
+          "output": {
+            "diagnostico": "string (resumen técnico generado por IA)",
+            "posiblesCausas": "array<string>",
+            "recomendaciones": "array<string>",
+            "nivelUrgencia": "string",
+            "requiereGrua": "boolean",
+            "reparacionEnSitioPosible": "boolean",
+            "confianza": "number (0-1)"
+          },
+          "model": "string (identificador del modelo Genkit usado)",
+          "createdAt": "timestamp"
+        }
+      },
+
+      "resenas": {
+        "description": "Calificaciones que dejan los motociclistas después de una asistencia completada.",
+        "documentId": "auto-generated",
+        "fields": {
+          "id": "string",
+          "solicitudId": "string",
+          "tallerId": "string",
+          "motociclistaUid": "string",
+          "rating": "number (1-5)",
+          "comentario": "string (opcional)",
+          "createdAt": "timestamp"
+        }
+      }
+    }
+  },
+
+  "localDemoDataContract": {
+    "talleres": "Array de objetos que cumplen el schema de la colección 'talleres' (sin timestamps de Firestore). Usado directamente por la UI en modo demo.",
+    "solicitudesDemo": "Almacenadas en localStorage como array JSON bajo la clave 'mevare_solicitudes'. Cada item sigue el schema de solicitudes (sin timestamps reales, usar Date.now() strings).",
+    "userDemo": "Objeto JSON en localStorage 'mevare_user' con uid simulado, role, profile, etc."
+  },
+
+  "securityRulesNotes": {
+    "users": "El usuario solo puede leer/escribir su propio documento. Los talleres pueden leer perfiles básicos de motociclistas asociados a sus solicitudes.",
+    "solicitudes": "Motociclista puede crear y leer sus propias solicitudes. Taller puede leer y actualizar las solicitudes que le han sido asignadas.",
+    "talleres": "Lectura pública (para que motociclistas busquen). Escritura solo por el propietario del taller o admin.",
+    "diagnosticos": "Lectura por el motociclista dueño y el taller asignado."
+  },
+
+  "futureExtensions": [
+    "Storage bucket para fotos de averías",
+    "Cloud Functions para notificaciones (FCM) cuando cambia estado de solicitud",
+    "Geoqueries (usar geohash o extensión de Firestore)",
+    "Historial agregado de diagnósticos para mejorar prompts de Mavi"
+  ]
+}

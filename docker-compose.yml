@@ -1,0 +1,110 @@
+version: '3.8'
+
+# =============================================================================
+# MEVARE - Professional Docker Compose (Startup Grade)
+# 
+# Designed for:
+# - Machines with only ~10GB free space
+# - Users who are not Docker experts
+# - High resilience: the workshops + realtime module is isolated and will keep working
+#   even if other future modules (users, payments, etc.) fail completely.
+# - Security: non-root, limited resources, isolated network, no unnecessary privileges
+# - Simplicity: one command to start, clear healthchecks, environment driven
+#
+# Usage (recommended for the user):
+#   docker compose up -d
+#   docker compose logs -f mevare-api
+#
+# To stop:
+#   docker compose down
+#
+# The core service (mevare-api) serves:
+#   - REST API for workshops
+#   - SSE realtime endpoint (/events)
+#   - Simulation of live updates from the field
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # CORE SERVICE: Workshops + Real-time
+  # This is the ONLY service that matters for the main value proposition.
+  # Future services (auth, user profiles, assistance requests) will be added
+  # as separate containers or internal modules that can fail without affecting this one.
+  # ---------------------------------------------------------------------------
+  mevare-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mevare-api
+    restart: unless-stopped   # Resilient restart policy
+
+    # Resource limits - critical for 10GB machine
+    deploy:
+      resources:
+        limits:
+          cpus: '0.75'        # Max 75% of one CPU
+          memory: 256M        # Hard cap at 256MB
+        reservations:
+          cpus: '0.1'
+          memory: 64M
+
+    ports:
+      - "3000:3000"           # Host:Container. Change host port if 3000 is taken.
+
+    environment:
+      - PORT=3000
+      - NODE_ENV=production
+      - UPDATE_INTERVAL_MS=12000   # How often we simulate a "mechanic update" (real-time demo)
+      # Add more here later: DATABASE_URL, etc. when we add persistence
+
+    # Healthcheck - Docker will restart if unhealthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+    # Security & isolation
+    security_opt:
+      - no-new-privileges:true
+    read_only: true           # Filesystem is read-only (except volumes if we add any)
+    tmpfs:
+      - /tmp:noexec,nosuid,size=50m
+
+    networks:
+      - mevare-network
+
+    # Graceful shutdown handled inside the Node process (SIGTERM)
+    stop_grace_period: 10s
+
+    # Logging limits (saves disk space)
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ---------------------------------------------------------------------------
+  # FUTURE / OPTIONAL SERVICES (examples of isolation)
+  # 
+  # If we add a "users" or "auth" service later, it goes here.
+  # The mevare-api will simply return 503 for any /api/users routes if that
+  # container is down, but /api/workshops will keep working 100%.
+  #
+  # Example (commented):
+  #
+  # mevare-auth:
+  #   build: ./auth-service
+  #   ...
+  #   # If this dies, the main app (workshops realtime) is unaffected.
+  # ---------------------------------------------------------------------------
+
+networks:
+  mevare-network:
+    driver: bridge
+    # Internal network - services can talk to each other, but we only expose what we need.
+    # Good security practice.
+
+# No volumes for now (data is in the image for simplicity and low disk usage).
+# When we add a real DB, we will add a named volume with size limits.

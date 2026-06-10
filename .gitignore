@@ -1,0 +1,51 @@
+# Expo
+node_modules/
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+ios/
+android/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.keystore
+
+# Metro
+.metro-health-check*
+
+# Debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# Local env files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Supabase / Secrets
+*.env
+! .env.example
+
+# Misc
+.DS_Store
+*.log
+*.pem
+
+# EAS
+eas-build/
+*.tar.gz
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo

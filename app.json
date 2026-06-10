@@ -1,0 +1,57 @@
+{
+  "expo": {
+    "name": "Mevare",
+    "slug": "mevare",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0A0A0A"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.mevare.app",
+      "buildNumber": "1",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Mevare necesita tu ubicación aproximada para mostrarte los talleres de motos más cercanos en Medellín y calcular distancias en tiempo real. Tu ubicación exacta nunca se envía a nuestros servidores ni se comparte.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Mevare usa tu ubicación para mantener el mapa actualizado con talleres cercanos incluso cuando la app está en segundo plano (mejora la experiencia de asistencia en vía). Puedes desactivar esto en Ajustes.",
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIBackgroundModes": []
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0A0A0A"
+      },
+      "package": "com.mevare.app"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Mevare necesita tu ubicación para mostrarte talleres cercanos y asistencia en tiempo real en Medellín.",
+          "locationWhenInUsePermission": "Mevare necesita tu ubicación para mostrarte talleres cercanos y asistencia en tiempo real en Medellín.",
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "YOUR_EAS_PROJECT_ID_HERE"
+      }
+    },
+    "owner": "mevare",
+    "scheme": "mevare"
+  }
+}

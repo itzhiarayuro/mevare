@@ -2,11 +2,8 @@
 #
 # Mevare CLI - Use Mevare from ANY terminal in the world
 #
-# Installation (one instruction - works on almost any Linux/macOS):
-#   curl -fsSL https://raw.githubusercontent.com/itzhiarayuro/mevare/main/cli/mevare -o /usr/local/bin/mevare && chmod +x /usr/local/bin/mevare
-#
-# Or for quick test without installing:
-#   curl -fsSL ... | bash -s -- list
+# Installation: follow the commit-pinned, checksum-verified instructions in
+# the repository README. Do not pipe an unpinned branch copy into a shell.
 #
 # Usage examples:
 #   mevare list

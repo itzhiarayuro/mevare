@@ -29,9 +29,40 @@ El backend estará disponible en `http://localhost:3000`
 ### Opción recomendada (sin clonar nada)
 
 ```bash
-# Instala el CLI con un solo comando
-curl -fsSL https://raw.githubusercontent.com/itzhiarayuro/mevare/main/cli/mevare -o /usr/local/bin/mevare && \
-chmod +x /usr/local/bin/mevare
+# Descarga una revisión inmutable y verifica su SHA-256 antes de instalar.
+# Actualiza ambos valores cuando publiques y valides una nueva versión.
+set -eu
+VERSION=4251a9792bb415c0e0a89ede881b90e82a6a0991
+EXPECTED_SHA256=845d201125caf61bec5c2141cbf40b135f03ffbf9b426c6ecf70c00b88de0809
+TMP_FILE="$(mktemp)"
+trap 'rm -f "$TMP_FILE"' EXIT
+
+curl -fsSL \
+  "https://raw.githubusercontent.com/itzhiarayuro/mevare/${VERSION}/cli/mevare" \
+  -o "$TMP_FILE"
+
+if command -v sha256sum >/dev/null 2>&1; then
+  ACTUAL_SHA256="$(sha256sum "$TMP_FILE" | awk '{print $1}')"
+elif command -v shasum >/dev/null 2>&1; then
+  ACTUAL_SHA256="$(shasum -a 256 "$TMP_FILE" | awk '{print $1}')"
+else
+  echo "Se necesita sha256sum o shasum para verificar la descarga." >&2
+  exit 1
+fi
+
+if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+  echo "La verificación SHA-256 falló; no se instalará Mevare." >&2
+  exit 1
+fi
+
+mkdir -p "$HOME/.local/bin"
+install -m 755 "$TMP_FILE" "$HOME/.local/bin/mevare"
+```
+
+Asegúrate de que `$HOME/.local/bin` esté en tu `PATH`:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
 
 # Prueba inmediatamente (modo demo, funciona sin Docker)
 mevare list
